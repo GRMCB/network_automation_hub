@@ -1,0 +1,8 @@
+hostname: edge1
+vendor: junos
+interfaces:
+- name: et-0/0/0
+  ip: 10.0.0.0/31
+  peer: bb1 Ethernet1
+  isis_metric: 100
+  mtu: 9192

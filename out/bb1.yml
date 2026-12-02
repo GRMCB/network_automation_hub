@@ -1,0 +1,8 @@
+hostname: bb1
+vendor: eos
+interfaces:
+- name: Ethernet1
+  ip: 10.0.0.1/31
+  peer: edge1 et-0/0/0
+  isis_metric: 100
+  mtu: 9192

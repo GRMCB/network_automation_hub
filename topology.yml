@@ -1,0 +1,9 @@
+devices:
+  edge1: {vendor: junos, role: edge}
+  bb1:   {vendor: eos,   role: backbone}
+links:
+  - a: "edge1:et-0/0/0"
+    b: "bb1:Ethernet1"
+    subnet: 10.0.0.0/31
+    role: backbone
+    metric: 100
