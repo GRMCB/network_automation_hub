@@ -1,7 +1,7 @@
 """Command line for the simulated workflow system.
 
     confgen-workflows lab-init               seed lab/ with the intended configs
-    confgen-workflows deploy bb1 edge2       deploy one device at a time, approving each diff
+    confgen-workflows deploy dc1-bb1 dc1-bb2 deploy one router at a time, approving each diff
     confgen-workflows deploy --all --yes     deploy everything without prompting
     confgen-workflows drift                  write today's drift report and email
 

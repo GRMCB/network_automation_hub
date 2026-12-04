@@ -1,0 +1,6 @@
+# Layer 2 of 3: BR routers, the PE role. Two ports to the DC fabric, in VRF PROD, each with an
+# eBGP session to the fabric ASN of the DC (sites.yml). Addresses come from IPAM.
+platform: mx
+external:
+  et-0/1/0: {kind: fabric, vrf: PROD}
+  et-0/1/1: {kind: fabric, vrf: PROD}

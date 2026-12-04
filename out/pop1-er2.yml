@@ -1,0 +1,126 @@
+hostname: pop1-er2
+vendor: junos
+platform: mx
+role: er
+site: pop1
+system:
+  hostname: pop1-er2
+  site: pop1
+  domain: net.example.com
+  dns_servers:
+  - 10.10.0.53
+  - 10.10.1.53
+  ntp_servers:
+  - 10.10.0.123
+  - 10.10.1.123
+  tacacs_servers:
+  - 10.10.0.49
+  - 10.10.1.49
+loopback: 10.255.11.2/32
+router_id: 10.255.11.2
+asn: 65000
+lag_count: 0
+interfaces:
+- name: et-0/0/0
+  description: U2 to dc2-bb2 et-0/0/6
+  ip: 10.2.0.3/31
+  mtu: 9192
+  core: true
+  isis_metric: 5000
+  link_id: U2
+  members: []
+  vrf: null
+- name: et-0/0/1
+  description: to pop1-er1 et-0/0/1
+  ip: 10.0.11.1/31
+  mtu: 9192
+  core: true
+  isis_metric: 10
+  link_id: pop1-er1-er2
+  members: []
+  vrf: null
+- name: et-0/1/0
+  description: transit AS64496
+  ip: 198.51.100.3/31
+  mtu: null
+  core: false
+  isis_metric: null
+  link_id: null
+  members: []
+  vrf: null
+- name: et-0/1/1
+  description: ixp AS64501
+  ip: 203.0.113.12/27
+  mtu: null
+  core: false
+  isis_metric: null
+  link_id: null
+  members: []
+  vrf: null
+isis:
+  net: 49.0001.0102.5501.1002.00
+  node_index: 1102
+  srgb_start: 800000
+  srgb_range: 4096
+bgp_groups:
+- name: IBGP
+  type: internal
+  local_address: 10.255.11.2
+  cluster: null
+  peer_as: null
+  families:
+  - inet unicast
+  add_path_send: null
+  add_path_receive: true
+  allow: []
+  import_policy: null
+  export_policy: NHS
+  neighbors:
+  - address: 10.255.1.1
+  - address: 10.255.3.2
+- name: TRANSIT
+  type: external
+  local_address: null
+  cluster: null
+  peer_as: 64496
+  families: []
+  add_path_send: null
+  add_path_receive: false
+  allow: []
+  import_policy: TRANSIT-IN
+  export_policy: EXPORT-PUBLIC
+  neighbors:
+  - address: 198.51.100.2
+- name: IXP
+  type: external
+  local_address: null
+  cluster: null
+  peer_as: 64501
+  families: []
+  add_path_send: null
+  add_path_receive: false
+  allow: []
+  import_policy: IXP-IN
+  export_policy: EXPORT-PUBLIC
+  neighbors:
+  - address: 203.0.113.1
+vrfs: []
+next_hop_self: true
+edge_policy:
+  local_preference:
+    ixp: 200
+    transit: 100
+  max_prefix_length: 24
+  public_prefixes:
+  - 192.0.2.0/24
+  bogons:
+  - 0.0.0.0/8
+  - 10.0.0.0/8
+  - 100.64.0.0/10
+  - 127.0.0.0/8
+  - 169.254.0.0/16
+  - 172.16.0.0/12
+  - 192.0.0.0/24
+  - 192.168.0.0/16
+  - 198.18.0.0/15
+  - 224.0.0.0/3

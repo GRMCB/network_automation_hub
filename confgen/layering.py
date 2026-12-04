@@ -46,10 +46,10 @@ def merge(layers: list[tuple[str, dict]]) -> tuple[dict, dict[str, str], list[st
 def resolve(inv: Inventory, name: str) -> Resolved:
     dev = inv.devices[name]
     layers = [
-        ("global", inv.defaults.model_dump(exclude_none=True)),
-        (f"role:{dev.role.value}", inv.roles.get(dev.role, Settings()).model_dump(exclude_none=True)),
+        ("global", inv.defaults.model_dump(mode="json", exclude_none=True)),
+        (f"role:{dev.role.value}", inv.roles.get(dev.role, Settings()).model_dump(mode="json", exclude_none=True)),
     ]
-    layers += [(f"override ({o.reason})", o.settings.model_dump(exclude_none=True)) for o in dev.overrides]
+    layers += [(f"override ({o.reason})", o.settings.model_dump(mode="json", exclude_none=True)) for o in dev.overrides]
     values, sources, redundant = merge(layers)
     try:
         settings = ResolvedSettings.model_validate(values)

@@ -12,6 +12,9 @@ from confgen.config import Config, ConfigError, load
 from confgen.generate import publish, read_manifest
 from workflows.source import SourceError, from_api
 
+ALL = {f"dc{n}-{r}" for n in range(1, 6) for r in ("bb1", "bb2", "br1", "br2")} | \
+      {f"pop{n}-{r}" for n in range(1, 6) for r in ("er1", "er2")}
+
 TOKEN = "s3cret"
 
 
@@ -34,9 +37,9 @@ def client(cfg, repo):
 def test_publish_writes_configs_models_and_manifest(cfg, repo):
     m = publish(repo.build(), cfg.out, cfg.sot, cfg.ipam, cfg.kv)
     assert sorted(p.name for p in cfg.out.iterdir()) == sorted(
-        ["manifest.json"] + [f"{d}.{ext}" for d in ("bb1", "bb2", "edge1", "edge2") for ext in ("cfg", "yml")])
+        ["manifest.json"] + [f"{d}.{ext}" for d in ALL for ext in ("cfg", "yml")])
     assert read_manifest(cfg.out) == m
-    assert m["devices"]["bb2"]["vendor"] == "junos"
+    assert m["devices"]["dc1-bb2"]["vendor"] == "junos"
 
 
 def test_build_id_depends_only_on_inputs(cfg, repo):
@@ -48,10 +51,11 @@ def test_build_id_depends_only_on_inputs(cfg, repo):
 
 def test_publish_drops_devices_removed_from_the_sot(cfg, repo):
     publish(repo.build(), cfg.out, cfg.sot, cfg.ipam, cfg.kv)
-    repo.edit("sot/devices.yml", lambda d: d.pop("edge1"))
-    repo.edit("sot/links.yml", lambda links: links.__setitem__(slice(None), [l for l in links if "edge1" not in l["id"]]))
+    repo.edit("sot/devices.yml", lambda d: d.pop("pop1-er1"))
+    repo.edit("sot/links.yml", lambda links: links.__setitem__(slice(None), [
+        l for l in links if "pop1-er1" not in (l["a"]["device"], l["b"]["device"])]))
     publish(repo.build(), cfg.out, cfg.sot, cfg.ipam, cfg.kv)
-    assert not (cfg.out / "edge1.cfg").exists()
+    assert not (cfg.out / "pop1-er1.cfg").exists()
 
 
 # ---------- config file ----------
@@ -95,22 +99,22 @@ def test_other_routes_need_the_token(client):
 
 def test_list_devices(client):
     body = client.get("/devices").json()
-    assert set(body["devices"]) == {"bb1", "bb2", "edge1", "edge2"}
+    assert set(body["devices"]) == ALL
 
 
 def test_device_config_matches_out_and_is_pinned(client, cfg):
-    r = client.get("/devices/bb1/config")
+    r = client.get("/devices/dc1-bb1/config")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
-    assert r.text == (cfg.out / "bb1.cfg").read_text()
+    assert r.text == (cfg.out / "dc1-bb1.cfg").read_text()
     manifest = read_manifest(cfg.out)
     assert r.headers["X-Build-Id"] == manifest["build_id"]
-    assert r.headers["X-Config-Sha256"] == manifest["devices"]["bb1"]["config_sha256"]
-    assert client.get("/devices/bb1/config", headers={"If-None-Match": r.headers["ETag"]}).status_code == 304
+    assert r.headers["X-Config-Sha256"] == manifest["devices"]["dc1-bb1"]["config_sha256"]
+    assert client.get("/devices/dc1-bb1/config", headers={"If-None-Match": r.headers["ETag"]}).status_code == 304
 
 
 def test_device_model(client):
-    body = client.get("/devices/edge2").json()
-    assert body["hostname"] == "edge2" and body["loopback"] == "10.255.1.2/32" and body["build_id"]
+    body = client.get("/devices/pop1-er2").json()
+    assert body["hostname"] == "pop1-er2" and body["loopback"] == "10.255.11.2/32" and body["build_id"]
 
 
 def test_unknown_device_and_path_tricks_are_404(client):
@@ -120,24 +124,24 @@ def test_unknown_device_and_path_tricks_are_404(client):
 
 def test_reads_serve_the_published_build_until_a_new_build(client, repo):
     repo.edit("sim/kv.yml", lambda d: d["ntp/global"].update(servers=["10.99.0.1"]))
-    assert "10.99.0.1" not in client.get("/devices/bb1/config").text
+    assert "10.99.0.1" not in client.get("/devices/dc1-bb1/config").text
     old = client.get("/build").json()["build_id"]
     new = client.post("/build").json()["build_id"]
-    assert new != old and "10.99.0.1" in client.get("/devices/bb1/config").text
+    assert new != old and "10.99.0.1" in client.get("/devices/dc1-bb1/config").text
 
 
 def test_failed_build_reports_errors_and_keeps_the_old_build(client, repo):
     old = client.get("/build").json()["build_id"]
-    repo.edit("sim/ipam.yml", lambda d: d["links"].pop("bb1-bb2"))
+    repo.edit("sim/ipam.yml", lambda d: d["links"].pop("A1"))
     r = client.post("/build")
-    assert r.status_code == 422 and "IPAM has no prefix for link 'bb1-bb2'" in r.json()["errors"]
+    assert r.status_code == 422 and "IPAM has no prefix for link 'A1'" in r.json()["errors"]
     assert client.get("/build").json()["build_id"] == old
     assert client.get("/validate").status_code == 422
 
 
 def test_explain(client):
-    body = client.get("/devices/edge2/explain").json()
-    assert body["settings"]["isis_metric"] == 1000 and body["sources"]["isis_metric"] == "role:edge"
+    body = client.get("/devices/dc1-br1/explain").json()
+    assert body["settings"]["platform"] == "mx" and body["sources"]["platform"] == "role:br"
 
 
 def test_no_build_yet_is_503(cfg):
@@ -168,7 +172,7 @@ def server(client, cfg):
 def test_workflow_fetches_one_pinned_build_over_http(server, cfg):
     build_id, configs = from_api(server, TOKEN)
     assert build_id == read_manifest(cfg.out)["build_id"]
-    assert configs["edge1"] == (cfg.out / "edge1.cfg").read_text()
+    assert configs["pop1-er1"] == (cfg.out / "pop1-er1.cfg").read_text()
 
 
 def test_workflow_rejects_a_wrong_token(server):

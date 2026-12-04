@@ -33,8 +33,9 @@ def run(repo, *args, capsys):
     return code, out.out, out.err
 
 
-def change_metric(repo, value=40):
-    repo.edit("sot/links.yml", lambda links: links[0].update(isis_metric=value))
+def change_metric(repo, value=1200):
+    """Raise the metric of WAN link A1 (dc1-bb1 et-0/0/4 to dc2-bb1 et-0/0/5)."""
+    repo.edit("sot/links.yml", lambda links: next(l for l in links if l["id"] == "A1").update(isis_metric=value))
 
 
 def test_no_changes(gitrepo, capsys):
@@ -45,10 +46,11 @@ def test_no_changes(gitrepo, capsys):
 def test_working_tree_change_shows_on_both_ends_of_the_link(gitrepo, capsys):
     change_metric(gitrepo)
     code, out, _ = run(gitrepo, "--base", "main", capsys=capsys)
-    assert code == 0 and "2 of 4 devices differ" in out
-    assert "-   isis metric 50\n+   isis metric 40" in out                      # bb1, EOS
-    assert "+set protocols isis interface et-0/0/0.0 level 2 metric 40" in out  # bb2, Junos
-    assert "edge1" not in out.split("differ")[1].split("==")[0]
+    assert code == 0 and "2 of 30 devices differ" in out
+    assert "-set protocols isis interface et-0/0/4.0 level 2 metric 1000\n" \
+           "+set protocols isis interface et-0/0/4.0 level 2 metric 1200" in out     # dc1-bb1
+    assert "+set protocols isis interface et-0/0/5.0 level 2 metric 1200" in out     # dc2-bb1
+    assert "== dc1-br1" not in out
 
 
 def test_ref_to_ref(gitrepo):
@@ -58,7 +60,7 @@ def test_ref_to_ref(gitrepo):
     base = diff.from_ref("main~1", gitrepo.path / "sot", ipam, kv)
     head = diff.from_ref("main", gitrepo.path / "sot", ipam, kv)
     changed = {d.name for d in diff.compare(base, head) if d.status == "changed"}
-    assert changed == {"bb1", "bb2"}
+    assert changed == {"dc1-bb1", "dc2-bb1"}
 
 
 def test_both_sides_use_the_same_kv_data(gitrepo, capsys):
@@ -69,19 +71,19 @@ def test_both_sides_use_the_same_kv_data(gitrepo, capsys):
 
 
 def test_added_and_removed_devices(gitrepo):
-    gitrepo.edit("sot/devices.yml", lambda d: d.update(edge3={"vendor": "eos", "role": "edge", "site": "lax1"}))
-    gitrepo.edit("sim/ipam.yml", lambda d: d["loopbacks"].update(edge3="10.255.1.3/32"))
+    gitrepo.edit("sot/devices.yml", lambda d: d.update({"dc1-bb3": {"role": "bb", "site": "dc1"}}))
+    gitrepo.edit("sim/ipam.yml", lambda d: d["loopbacks"].update({"dc1-bb3": "10.255.1.3/32"}))
     ipam, kv = sources(gitrepo)
     base = diff.from_ref("main", gitrepo.path / "sot", ipam, kv)
     head = diff.from_worktree(gitrepo.path / "sot", ipam, kv)
-    assert {d.name: d.status for d in diff.compare(base, head)}["edge3"] == "added"
-    assert {d.name: d.status for d in diff.compare(head, base)}["edge3"] == "removed"
+    assert {d.name: d.status for d in diff.compare(base, head)}["dc1-bb3"] == "added"
+    assert {d.name: d.status for d in diff.compare(head, base)}["dc1-bb3"] == "removed"
 
 
 def test_head_that_does_not_build(gitrepo, capsys):
-    gitrepo.edit("sot/links.yml", lambda links: links[0]["a"].update(device="bb9"))
+    gitrepo.edit("sot/links.yml", lambda links: links[0]["a"].update(device="dc9-bb1"))
     code, out, _ = run(gitrepo, "--base", "main", capsys=capsys)
-    assert code == 1 and "working tree does not build: link bb1-bb2: unknown device 'bb9'" in out
+    assert code == 1 and "working tree does not build: link A1: unknown device 'dc9-bb1'" in out
 
 
 def test_unknown_ref(gitrepo, capsys):
@@ -99,7 +101,7 @@ def test_build_folders(gitrepo, tmp_path, capsys):
     publish(gitrepo.build(), tmp_path / "base", gitrepo.path / "sot", gitrepo.path / "sim/ipam.yml", gitrepo.path / "sim/kv.yml")
     change_metric(gitrepo)
     code, out, _ = run(gitrepo, "--base-dir", str(tmp_path / "base"), "--base-label", "main", capsys=capsys)
-    assert code == 0 and "base: main" in out and "2 of 4 devices differ" in out
+    assert code == 0 and "base: main" in out and "2 of 30 devices differ" in out
 
 
 def test_missing_build_folder(gitrepo, tmp_path, capsys):
@@ -111,7 +113,7 @@ def test_markdown_for_a_pr_comment(gitrepo, capsys):
     change_metric(gitrepo)
     code, out, _ = run(gitrepo, "--base", "main", "--format", "markdown", capsys=capsys)
     assert out.startswith(diff.MARKER)
-    assert "| `bb1` | changed | +1 −1 |" in out and "```diff" in out
+    assert "| `dc1-bb1` | changed | +1 −1 |" in out and "```diff" in out
 
 
 def test_markdown_is_truncated_to_fit_a_comment(gitrepo):
@@ -120,4 +122,4 @@ def test_markdown_is_truncated_to_fit_a_comment(gitrepo):
     base = diff.from_ref("main", gitrepo.path / "sot", ipam, kv)
     head = diff.from_worktree(gitrepo.path / "sot", ipam, kv)
     text = diff.format_markdown(base, head, diff.compare(base, head), limit=1000)
-    assert len(text) < 1000 and "Truncated" in text and "`bb2`" in text.split("Not shown:")[1]
+    assert len(text) < 1000 and "Truncated" in text and "`dc2-bb1`" in text.split("Not shown:")[1]

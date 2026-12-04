@@ -1,0 +1,118 @@
+hostname: dc1-bb1
+vendor: junos
+platform: ptx
+role: bb
+site: dc1
+system:
+  hostname: dc1-bb1
+  site: dc1
+  domain: net.example.com
+  dns_servers:
+  - 10.10.0.53
+  - 10.10.1.53
+  ntp_servers:
+  - 10.10.0.123
+  - 10.10.1.123
+  tacacs_servers:
+  - 10.10.0.49
+  - 10.10.1.49
+loopback: 10.255.1.1/32
+router_id: 10.255.1.1
+asn: 65000
+lag_count: 1
+interfaces:
+- name: ae0
+  description: to dc1-bb2 ae0
+  ip: 10.0.1.0/31
+  mtu: 9192
+  core: true
+  isis_metric: 10
+  link_id: dc1-bb1-bb2
+  members:
+  - et-0/0/0
+  - et-0/0/1
+  vrf: null
+- name: et-0/0/2
+  description: to dc1-br1 et-0/0/0
+  ip: 10.0.1.2/31
+  mtu: 9192
+  core: true
+  isis_metric: 10
+  link_id: dc1-bb1-br1
+  members: []
+  vrf: null
+- name: et-0/0/3
+  description: to dc1-br2 et-0/0/0
+  ip: 10.0.1.4/31
+  mtu: 9192
+  core: true
+  isis_metric: 10
+  link_id: dc1-bb1-br2
+  members: []
+  vrf: null
+- name: et-0/0/4
+  description: A1 to dc2-bb1 et-0/0/5
+  ip: 10.1.0.0/31
+  mtu: 9192
+  core: true
+  isis_metric: 1000
+  link_id: A1
+  members: []
+  vrf: null
+- name: et-0/0/5
+  description: A5 to dc5-bb1 et-0/0/4
+  ip: 10.1.0.9/31
+  mtu: 9192
+  core: true
+  isis_metric: 1000
+  link_id: A5
+  members: []
+  vrf: null
+- name: et-0/0/6
+  description: U1 to pop1-er1 et-0/0/0
+  ip: 10.2.0.0/31
+  mtu: 9192
+  core: true
+  isis_metric: 5000
+  link_id: U1
+  members: []
+  vrf: null
+isis:
+  net: 49.0001.0102.5500.1001.00
+  node_index: 101
+  srgb_start: 800000
+  srgb_range: 4096
+bgp_groups:
+- name: RR-CLIENTS
+  type: internal
+  local_address: 10.255.1.1
+  cluster: 10.255.1.1
+  peer_as: null
+  families:
+  - inet unicast
+  - inet-vpn unicast
+  add_path_send: 6
+  add_path_receive: false
+  allow:
+  - 10.255.0.0/16
+  import_policy: null
+  export_policy: null
+  neighbors: []
+- name: RR-PEER
+  type: internal
+  local_address: 10.255.1.1
+  cluster: null
+  peer_as: null
+  families:
+  - inet unicast
+  - inet-vpn unicast
+  add_path_send: null
+  add_path_receive: false
+  allow: []
+  import_policy: null
+  export_policy: null
+  neighbors:
+  - address: 10.255.3.2
+vrfs: []
+next_hop_self: false
+edge_policy: null

@@ -2,7 +2,7 @@
 
     confgen validate          check SoT, IPAM and KV references; render nothing
     confgen build             render and publish out/<device>.{cfg,yml} and out/manifest.json
-    confgen explain bb2       show each resolved setting and the layer that set it
+    confgen explain dc1-br1   show each resolved setting and the layer that set it
     confgen status            show the current published build
     confgen diff --base main  show how the configs change between main and your working tree
     confgen serve             run the HTTP API (see confgen/api.py for routes)
@@ -104,12 +104,16 @@ def _explain(build, device: str) -> int:
         print(f"error: unknown device '{device}'", file=sys.stderr)
         return 1
     res = build.resolved[device]
-    values = res.settings.model_dump()
+    values = res.settings.model_dump(mode="json")
+    width = max(len(p) for p in res.sources) + 2
     for path, layer in sorted(res.sources.items()):
         value = values
         for part in path.split("."):
             value = value[part]
-        print(f"{path:<16} {value!s:<16} from {layer}")
+        shown = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+        if len(shown) > 40:
+            shown = shown[:37] + "..."
+        print(f"{path:<{width}} {shown:<40} from {layer}")
     return 0
 
 

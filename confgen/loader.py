@@ -2,7 +2,8 @@
 
     sot/
       global.yml        layer 1: defaults for every device
-      roles/<role>.yml  layer 2: one file per role (backbone, edge)
+      roles/<role>.yml  layer 2: one file per role (bb, br, er)
+      sites.yml         DCs and PoPs: site number and peer ASNs
       devices.yml       devices, with layer 3: per-device overrides
       links.yml         each link once, with both ends
 """
@@ -42,6 +43,7 @@ def load_inventory(sot_dir: Path) -> Inventory:
     raw = {
         "defaults": _read(sot_dir / "global.yml") or {},
         "roles": roles,
+        "sites": _read(sot_dir / "sites.yml") or {},
         "devices": _read(sot_dir / "devices.yml") or {},
         "links": _read(sot_dir / "links.yml") or [],
     }

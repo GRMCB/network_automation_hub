@@ -1,0 +1,17 @@
+{% for i in interfaces if i.core %}
+set protocols mpls interface {{ i.name }}.0
+{% endfor %}
+
+set protocols isis level 1 disable
+set protocols isis level 2 wide-metrics-only
+set protocols isis source-packet-routing srgb start-label {{ isis.srgb_start }}
+set protocols isis source-packet-routing srgb index-range {{ isis.srgb_range }}
+set protocols isis source-packet-routing node-segment ipv4-index {{ isis.node_index }}
+set protocols isis backup-spf-options use-post-convergence-lfa
+set protocols isis backup-spf-options use-source-packet-routing
+{% for i in interfaces if i.core %}
+set protocols isis interface {{ i.name }}.0 point-to-point
+set protocols isis interface {{ i.name }}.0 level 2 metric {{ i.isis_metric }}
+set protocols isis interface {{ i.name }}.0 level 2 post-convergence-lfa
+{% endfor %}
+set protocols isis interface lo0.0 passive

@@ -60,14 +60,26 @@ def generate(sot_dir: Path, ipam: IPAM, kv: KVStore) -> Build:
     build = prepare(sot_dir, ipam, kv)
     for name in sorted(build.inventory.devices):
         ctx = BuildContext(name, build.inventory, build.resolved, ipam, kv)
+        groups, vrfs, nhs, edge = routing.bgp(ctx)
+        lo = routing.loopback(ctx)
+        ifaces = interfaces.build(ctx)
         build.devices[name] = DeviceConfig(
             hostname=name,
-            vendor=ctx.device.vendor,
+            vendor=ctx.settings.vendor,
+            platform=ctx.settings.platform,
             role=ctx.device.role,
+            site=ctx.device.site,
             system=system.build(ctx),
-            loopback=routing.loopback(ctx),
-            interfaces=interfaces.build(ctx),
+            loopback=lo,
+            router_id=lo.ip,
+            asn=ctx.settings.asn,
+            lag_count=sum(1 for i in ifaces if i.members),
+            interfaces=ifaces,
             isis=routing.isis(ctx),
+            bgp_groups=groups,
+            vrfs=vrfs,
+            next_hop_self=nhs,
+            edge_policy=edge,
         )
     return build
 

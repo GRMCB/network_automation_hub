@@ -1,0 +1,53 @@
+{% macro group(at, g) %}
+set {{ at }}bgp group {{ g.name }} type {{ g.type }}
+{% if g.local_address %}
+set {{ at }}bgp group {{ g.name }} local-address {{ g.local_address }}
+{% endif %}
+{% if g.cluster %}
+set {{ at }}bgp group {{ g.name }} cluster {{ g.cluster }}
+{% endif %}
+{% for f in g.families %}
+set {{ at }}bgp group {{ g.name }} family {{ f }}
+{% endfor %}
+{% if g.add_path_send %}
+set {{ at }}bgp group {{ g.name }} family inet unicast add-path send path-count {{ g.add_path_send }}
+{% endif %}
+{% if g.add_path_receive %}
+set {{ at }}bgp group {{ g.name }} family inet unicast add-path receive
+{% endif %}
+{% if g.import_policy %}
+set {{ at }}bgp group {{ g.name }} import {{ g.import_policy }}
+{% endif %}
+{% if g.export_policy %}
+set {{ at }}bgp group {{ g.name }} export {{ g.export_policy }}
+{% endif %}
+{% if g.peer_as %}
+set {{ at }}bgp group {{ g.name }} peer-as {{ g.peer_as }}
+{% endif %}
+{% for a in g.allow %}
+set {{ at }}bgp group {{ g.name }} allow {{ a }}
+{% endfor %}
+{% for n in g.neighbors %}
+set {{ at }}bgp group {{ g.name }} neighbor {{ n.address }}
+{% endfor %}
+{% endmacro %}
+{% if bgp_groups %}
+
+{% for g in bgp_groups %}
+{{ group("protocols ", g) }}
+{%- endfor %}
+{% endif %}
+{% for v in vrfs %}
+
+set routing-instances {{ v.name }} instance-type vrf
+{% for i in v.interfaces %}
+set routing-instances {{ v.name }} interface {{ i }}.0
+{% endfor %}
+set routing-instances {{ v.name }} route-distinguisher {{ v.route_distinguisher }}
+set routing-instances {{ v.name }} vrf-target {{ v.target }}
+set routing-instances {{ v.name }} vrf-table-label
+set routing-instances {{ v.name }} routing-options multipath
+{% for g in v.bgp_groups %}
+{{ group("routing-instances " ~ v.name ~ " protocols ", g) }}
+{%- endfor %}
+{% endfor %}

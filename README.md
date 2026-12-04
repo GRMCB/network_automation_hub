@@ -1,7 +1,9 @@
 # Network Automation Hub: backbone config generation
 
 A small, runnable model of a backbone config generation system. It renders standardized
-device configs from shared sources of truth, then hands them to a deployment workflow.
+device configs from shared sources of truth, then hands them to a deployment workflow. The SoT
+models the Junos backbone in *Junos Backbone Design: 5 DCs and 5 Edge PoPs*, and `out/` holds
+the complete generated configuration for its 30 routers.
 
 The focus is **Config Gen**. The systems around it are simulated:
 
@@ -22,11 +24,48 @@ The focus is **Config Gen**. The systems around it are simulated:
                    |
        feature modules -> device model       confgen/modules/
                    |
-       vendor templates -> configs           confgen/templates/{eos,junos}/
+       Junos templates -> configs            confgen/templates/junos/
                    |
        deploy workflow: precheck, diff approval, push, postcheck, rollback
        drift workflow: daily, report + email                         workflows/
 ```
+
+## The network
+
+| Layer | Routers | Generated |
+|---|---|---|
+| BB (`dcN-bb1`, `dcN-bb2`), PTX on Junos OS Evolved | 10 | transit; `dc1-bb1` and `dc3-bb2` are the route reflectors |
+| BR (`dcN-br1`, `dcN-br2`), MX | 10 | PE: VRF PROD with eBGP to the DC fabric |
+| Edge (`popN-er1`, `popN-er2`), MX | 10 | transit and IXP peering |
+
+- **WAN:** ring A joins the `bb1` routers (A1 to A5) and ring B the `bb2` routers (B1 to B5), so
+  every DC pair has one direct link. Each PoP uplinks to two DCs (U1 to U10). Inside a DC, `bb1`
+  and `bb2` share a 2 × 100G bundle (`ae0`) and each BR connects to both BBs.
+- **Underlay:** IS-IS Level 2 with SR-MPLS (SRGB 800000, range 4096) and TI-LFA. Metrics: 10
+  inside a site, 1000 on WAN links, 5000 on PoP uplinks.
+- **Overlay:** iBGP in AS 65000 through two route reflectors, with add-path to the edge routers.
+  BRs carry VPN routes, edge routers internet routes with next-hop self.
+
+Each config is complete apart from secrets: system services (DNS, NTP and TACACS servers from the
+KV store), interfaces and bundles, MPLS, IS-IS with SR and TI-LFA, BGP, VRFs, and the edge
+policies. Not generated, by design: the root password, the TACACS shared key and any BGP or IS-IS
+authentication.
+
+`tests/test_design.py` rebuilds the IS-IS topology from the generated configs and checks it
+against the design: each DC pair's direct link (BR-to-BR metric 1020), the two-hop reroute for
+every WAN link failure (metric 2020), the ring fallback when a BB fails, that no DC traffic
+transits a PoP, and the SR labels.
+
+**Decisions this repo made where the design leaves them open:**
+
+- **Edge policy.** The design leaves transit and peering policy to be written. Edge routers get a
+  minimal, safe placeholder: drop bogons and routes longer than /24, local preference 200 for IXP
+  and 100 for transit, and announce only `public_prefixes`, here a documentation range. Replace it
+  before production; RPKI, max-prefix and DDoS handling are still open.
+- **External addresses and ASNs.** Fabric links use 172.16.N.0/29 split into /31s, one per BR
+  port. Transit and IXP addresses (RFC 5737) and ASNs (RFC 5398) are documentation placeholders.
+  DC fabric ASNs 65102 to 65105 follow the design's proposal.
+- **Not lab-tested.** As the design says, run `commit check` on your platform and release.
 
 ## Quick start (local)
 
@@ -35,7 +74,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 source .venv/bin/activate
 
 confgen validate           # check SoT, IPAM and KV references; render nothing
-confgen explain edge2      # each resolved setting and the layer that set it
+confgen explain dc1-br1    # each resolved setting and the layer that set it
 confgen build              # publish out/<device>.cfg, out/<device>.yml and out/manifest.json
 confgen status             # the current published build
 confgen diff --base main   # how your SoT edits change each device's config
@@ -47,17 +86,17 @@ Try the simulated workflows:
 
 ```sh
 confgen-workflows lab-init            # seed lab/ with today's intended configs
-# change something: sim/kv.yml (an NTP server), sot/links.yml (a metric), or hand-edit lab/edge1/running.cfg
+# change something: sim/kv.yml (an NTP server), sot/links.yml (a metric), or hand-edit lab/pop1-er1/running.cfg
 confgen-workflows drift               # reports/drift-<date>.md and reports/outbox/drift-<date>.eml
-confgen-workflows deploy bb1          # shows the diff and asks for approval
-confgen-workflows --api http://127.0.0.1:8080 deploy bb1   # fetch the pinned build from the API instead
-# set break_on_commit: true in lab/bb1/state.yml to watch postcheck fail and roll back
+confgen-workflows deploy dc1-bb1      # shows the diff and asks for approval
+confgen-workflows --api http://127.0.0.1:8080 deploy dc1-bb1   # fetch the pinned build from the API instead
+# set break_on_commit: true in lab/dc1-bb1/state.yml to watch postcheck fail and roll back
 ```
 
 ## Making a change: adding a link
 
-This walks through adding a second link between bb1 and edge1 (bb1 `Ethernet5` to edge1
-`et-0/0/2`), from a branch to a merged PR. Other changes, such as a device, an override or a
+This walks through adding a third uplink for PoP1, U11: dc2-bb1 `et-0/0/7` to pop1-er1
+`et-0/0/2`, from a branch to a merged PR. Other changes, such as a device, an override or a
 metric, follow the same steps.
 
 **1. Start from an up-to-date `main` on a new branch**
@@ -65,39 +104,41 @@ metric, follow the same steps.
 ```sh
 source .venv/bin/activate            # gives you the confgen command
 git switch main && git pull
-git switch -c add-bb1-edge1-link-2
+git switch -c add-pop1-uplink-u11
 ```
 
 **2. Check the ports and the prefix are free.** No output means free.
 
 ```sh
-grep -nE "device: bb1, port: Ethernet5|device: edge1, port: et-0/0/2" sot/links.yml
-grep -n "10.0.1.8/" sim/ipam.yml
+grep -nE "device: dc2-bb1, port: et-0/0/7|device: pop1-er1, port: et-0/0/2" sot/links.yml
+grep -n "10.2.0.20/" sim/ipam.yml
 ```
 
 **3. Add the link to `sot/links.yml`.** Define it once, with both ends:
 
 ```yaml
-- id: bb1-edge1-2
-  a: {device: bb1, port: Ethernet5}
-  b: {device: edge1, port: et-0/0/2}
+- id: U11
+  a: {device: dc2-bb1, port: et-0/0/7}
+  b: {device: pop1-er1, port: et-0/0/2}
 ```
 
-Leave out `isis_metric` and `mtu` to inherit each device's layered values. Set them on the
-link, or on one end for an asymmetric metric, only when this link should differ.
+You don't set the metric: the link joins a DC and a PoP, so it is an uplink and takes the uplink
+metric (5000) from `sot/global.yml`. Set `isis_metric` on the link, or on one end for an
+asymmetric metric, only when this link should differ. For a bundle, name the `aeN` port and list
+its `members` on both ends.
 
 **4. Allocate its /31 in IPAM.** Here that means adding it under `links:` in `sim/ipam.yml`,
 keyed by the link id. With a real IPAM this is an allocation in IPAM, not an edit in this repo.
 
 ```yaml
-  bb1-edge1-2: 10.0.1.8/31
+  U11: 10.2.0.20/31
 ```
 
-**5. Validate.** Every problem is listed at once: a reused port, an unknown device, a missing
-or wrong-size IPAM prefix, an MTU mismatch between the two ends, a typo in a key.
+**5. Validate.** Every problem is listed at once: a reused port or bundle member, an unknown
+device, a missing or wrong-size IPAM prefix, an MTU mismatch between the two ends, a typo in a key.
 
 ```sh
-confgen validate                     # ok: 4 devices, 6 links
+confgen validate                     # ok: 30 devices, 51 links
 ```
 
 **6. See what the change does to the configs**
@@ -106,9 +147,11 @@ confgen validate                     # ok: 4 devices, 6 links
 confgen diff --base main
 ```
 
-Expect bb1 to gain `interface Ethernet5` and edge1 to gain `et-0/0/2`, each with its address,
-MTU and IS-IS settings, and no other device to change. If something else changes, find out why
-before going further.
+Expect dc2-bb1 to gain `et-0/0/7` and pop1-er1 `et-0/0/2`, each with the description
+`U11 to ...`, its address, MPLS, and IS-IS with metric 5000 and TI-LFA, and no other router to
+change. If something else changes, find out why before going further. Then run the tests:
+`tests/test_design.py` fails if the change breaks the design's routing, for example a metric that
+pulls DC traffic through a PoP.
 
 **7. Regenerate `out/` and run the tests.** `out/` is committed, and a test fails if it doesn't
 match the SoT.
@@ -122,8 +165,8 @@ pytest -q
 
 ```sh
 git add sot/links.yml sim/ipam.yml out/
-git commit -m "Add a second bb1-edge1 link (bb1 Ethernet5 to edge1 et-0/0/2)"
-git push -u origin add-bb1-edge1-link-2
+git commit -m "Add PoP1 uplink U11 (dc2-bb1 et-0/0/7 to pop1-er1 et-0/0/2)"
+git push -u origin add-pop1-uplink-u11
 ```
 
 **9. Open the PR** from the link `git push` prints, or from the repo page on GitHub. The
@@ -134,14 +177,14 @@ per-device config diff as a comment, the same diff as step 6.
 
 ```sh
 git switch main && git pull
-git branch -d add-bb1-edge1-link-2
+git branch -d add-pop1-uplink-u11
 ```
 
 Merging changes no device. It only changes what Config Gen generates. On an installed service,
 update the SoT under `/var/lib/confgen/sot` and run `confgen build`, or call `POST /build`, to
 publish a new build. Nothing syncs the server from GitHub automatically yet. Devices change only
-when a deploy workflow runs: `confgen-workflows deploy bb1 edge1` shows each device's diff, asks
-for approval, pushes, and runs the postchecks.
+when a deploy workflow runs: `confgen-workflows deploy dc2-bb1 pop1-er1` shows each router's
+diff, asks for approval, pushes, and runs the postchecks.
 
 ## Reviewing a SoT change
 
@@ -220,7 +263,7 @@ Every route except `/health` needs `Authorization: Bearer <token>` when a token 
 ```sh
 TOKEN=$(sudo sed -n 's/^CONFGEN_API_TOKEN=//p' /etc/confgen/confgen.env)
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/devices
-curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/devices/bb1/config
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/devices/dc1-bb1/config
 ```
 
 Reads serve the last **published** build, not a fresh render. Every client sees the same pinned
@@ -235,37 +278,62 @@ should check that every config carries the same `X-Build-Id` and matches its sha
 
 ```
 sot/
-  global.yml        layer 1: defaults for every device
-  roles/<role>.yml  layer 2: backbone, edge
-  devices.yml       devices, with layer 3: overrides
+  global.yml        layer 1: defaults for every router (ASN, MTU, metrics, SR, BGP, VRFs, edge policy)
+  roles/<role>.yml  layer 2: bb, br, er (platform, external ports)
+  sites.yml         DCs and PoPs: site number and peer ASNs
+  devices.yml       routers: role, site, route reflector, and layer 3: overrides
   links.yml         each link once, with both ends
 ```
 
 Every model rejects unknown keys, so a typo is an error.
 
-**Layering.** Settings (`mtu`, `isis_metric`, `isis_instance`, `isis_area`, `services`) merge
-global, then role, then device overrides. Each override needs a `reason`. An override that
-changes nothing is reported as a warning, so overrides don't pile up. `confgen explain <device>`
-shows the layer behind every value.
+**Layering.** Settings merge global, then role, then device overrides; nested blocks such as
+`link_metrics` merge key by key, so an override can change one value and keep the rest. Each
+override needs a `reason`. An override that changes nothing is reported as a warning, so
+overrides don't pile up. `confgen explain <device>` shows the layer behind every value. For
+example, roles set the platform (PTX for BB, MX for BR and edge), and the BR and edge roles define
+their external ports: the two DC fabric ports in VRF PROD, or a transit and an IXP port.
 
-**References, not copies.** `services` holds KV keys such as `ntp: ntp/emea`. The server lists
-are fetched at build time. Addresses are not in the SoT at all: IPAM holds each device's loopback
-and each link's /31, keyed by link id. Config Gen reads IPAM and never allocates.
+**Derived, not typed.** Most of each config is worked out rather than written down:
 
-**Links.** Each link appears once, so its two ends can't disagree. Both interfaces are derived
-from it: end `a` gets the lower address. Asymmetric cases use explicit fields:
+| Value | From |
+|---|---|
+| Interface addresses | IPAM, by link id (end `a` takes the even address) or `<device>:<port>` for external ports |
+| IS-IS metric | the link kind, from the two ends' sites: inside a site, DC to DC (wan), DC to PoP (uplink) |
+| Description label | WAN links and uplinks start with their link id: `A1 to dc2-bb1 et-0/0/5` |
+| IS-IS NET | the loopback: 10.255.1.1 gives 49.0001.0102.5500.1001.00 |
+| SR node index | site number × 100 + last loopback octet: dc1-br1 is 111, pop1-er2 is 1102 |
+| BGP sessions | the role and the route reflectors in `devices.yml` |
+| VRF RD and route target | `<loopback>:<id>` and `target:<asn>:<id>`, from `vrfs` |
+| eBGP peer ASN | the site's `peer_asns` for the port's kind |
+| LAG member syntax | the platform: `ether-options` on PTX, `gigether-options` on MX |
 
-- Metric for each end: the end's `isis_metric`, else the link's, else the device's layered value.
+**References, not copies.** `services` holds KV keys such as `ntp: ntp/global`; the server
+lists are fetched at build time. Addresses are not in the SoT at all: IPAM holds them and Config
+Gen never allocates.
+
+**Links.** Each link appears once, so its two ends can't disagree. Asymmetric cases use explicit
+fields:
+
+- Metric for each end: the end's `isis_metric`, else the link's, else the layered metric for the
+  link's kind.
 - MTU: the link's `mtu` if set. Otherwise both devices must resolve to the same MTU, or the build fails.
 
 ## Checks before anything renders
 
 `confgen validate`, `GET /validate` and every build report all problems at once:
 
-- YAML: types, ranges, required fields, unknown keys, overrides without a reason
-- Cross-references: unknown devices, a port used twice, duplicate link ids
+- YAML: types, ranges, required fields, unknown keys, overrides without a reason, a fabric
+  port without a VRF, a bundle without members
+- Cross-references: unknown devices or sites, a port or bundle member used twice, duplicate link
+  ids, a router in the wrong kind of site (BB and BR in a DC, edge in a PoP), a route reflector
+  that isn't a BB, no route reflector at all
 - Layers: a setting that no layer provides
-- IPAM: missing loopback, missing link prefix, a prefix that isn't a /31
+- IPAM: missing loopback or link prefix, a prefix that isn't a /31, a loopback outside its site's
+  10.255.<site>.0/24, a missing external address
+- SR: a node index that is used twice or doesn't fit the SRGB
+- External ports: a port also used by a link, the wrong role for its kind, a site without the
+  peer ASN, an unknown VRF
 - KV: missing key, or a value of the wrong shape
 - Links: MTU mismatch without an explicit link MTU
 
@@ -299,8 +367,8 @@ confgen/            Config Gen
   layering.py       global > role > device merge, with provenance
   sources.py        IPAM and KV clients (simulated)
   checks.py         checks that need IPAM, KV or resolved layers
-  modules/          system, interfaces, routing (loopback + IS-IS)
-  templates/        eos/ and junos/, one file per section
+  modules/          system, interfaces (links, bundles, external ports), routing (IS-IS/SR, BGP, VRFs)
+  templates/junos/  one file per section
   generate.py       pipeline: prepare, generate, render, publish (+ manifest)
   diff.py           confgen diff: per-device config diff between two SoT versions
   config.py         confgen.toml loading
