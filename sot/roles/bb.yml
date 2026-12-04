@@ -1,0 +1,3 @@
+# Layer 2 of 3: backbone routers. Transit only: they forward on labels and run no BGP,
+# except the two that host the route reflectors (route_reflector: true in devices.yml).
+platform: ptx                # Junos OS Evolved on PTX-class hardware

@@ -1,25 +1,38 @@
-# Layer 3 of 3: devices, with explicit overrides. Every override needs a reason.
-bb1:
-  vendor: eos
-  role: backbone
-  site: lax1
-bb2:
-  vendor: junos
-  role: backbone
-  site: ams1
-  overrides:
-    - reason: "EMEA site: use the regional NTP servers"
-      settings:
-        services: {ntp: ntp/emea}
-edge1:
-  vendor: junos
-  role: edge
-  site: lax1
-edge2:
-  vendor: eos
-  role: edge
-  site: ams1
-  overrides:
-    - reason: "EMEA site: use the regional NTP servers"
-      settings:
-        services: {ntp: ntp/emea}
+# Every router: its role and site. Role and global layers give it everything else.
+# Route reflectors: dc1-bb1 and dc3-bb2. Overrides go here, each with a reason.
+
+dc1-bb1: {role: bb, site: dc1, route_reflector: true}
+dc1-bb2: {role: bb, site: dc1}
+dc1-br1: {role: br, site: dc1}
+dc1-br2: {role: br, site: dc1}
+
+dc2-bb1: {role: bb, site: dc2}
+dc2-bb2: {role: bb, site: dc2}
+dc2-br1: {role: br, site: dc2}
+dc2-br2: {role: br, site: dc2}
+
+dc3-bb1: {role: bb, site: dc3}
+dc3-bb2: {role: bb, site: dc3, route_reflector: true}
+dc3-br1: {role: br, site: dc3}
+dc3-br2: {role: br, site: dc3}
+
+dc4-bb1: {role: bb, site: dc4}
+dc4-bb2: {role: bb, site: dc4}
+dc4-br1: {role: br, site: dc4}
+dc4-br2: {role: br, site: dc4}
+
+dc5-bb1: {role: bb, site: dc5}
+dc5-bb2: {role: bb, site: dc5}
+dc5-br1: {role: br, site: dc5}
+dc5-br2: {role: br, site: dc5}
+
+pop1-er1: {role: er, site: pop1}
+pop1-er2: {role: er, site: pop1}
+pop2-er1: {role: er, site: pop2}
+pop2-er2: {role: er, site: pop2}
+pop3-er1: {role: er, site: pop3}
+pop3-er2: {role: er, site: pop3}
+pop4-er1: {role: er, site: pop4}
+pop4-er2: {role: er, site: pop4}
+pop5-er1: {role: er, site: pop5}
+pop5-er2: {role: er, site: pop5}

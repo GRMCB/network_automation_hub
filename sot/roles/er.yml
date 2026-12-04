@@ -1,0 +1,6 @@
+# Layer 2 of 3: edge routers at the PoPs. One transit port and one IXP port, each with an
+# eBGP session to the PoP's transit or IXP route-server ASN (sites.yml). Addresses come from IPAM.
+platform: mx
+external:
+  et-0/1/0: {kind: transit}
+  et-0/1/1: {kind: ixp}

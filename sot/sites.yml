@@ -1,0 +1,15 @@
+# DCs and PoPs. The site number sets the loopback range (10.255.<number>.<n>) and the SR
+# node index (number x 100 + last loopback octet). peer_asns are the external ASNs per site:
+# DC fabric ASNs 65101-65105 (65101 from the design's sample; the rest proposed); transit and
+# IXP route-server ASNs are documentation placeholders (RFC 5398).
+
+dc1: {kind: dc, number: 1, peer_asns: {fabric: 65101}}
+dc2: {kind: dc, number: 2, peer_asns: {fabric: 65102}}
+dc3: {kind: dc, number: 3, peer_asns: {fabric: 65103}}
+dc4: {kind: dc, number: 4, peer_asns: {fabric: 65104}}
+dc5: {kind: dc, number: 5, peer_asns: {fabric: 65105}}
+pop1: {kind: pop, number: 11, peer_asns: {transit: 64496, ixp: 64501}}
+pop2: {kind: pop, number: 12, peer_asns: {transit: 64497, ixp: 64502}}
+pop3: {kind: pop, number: 13, peer_asns: {transit: 64498, ixp: 64503}}
+pop4: {kind: pop, number: 14, peer_asns: {transit: 64499, ixp: 64504}}
+pop5: {kind: pop, number: 15, peer_asns: {transit: 64500, ixp: 64505}}

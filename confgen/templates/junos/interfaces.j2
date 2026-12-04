@@ -1,10 +1,22 @@
-set interfaces lo0 unit 0 family inet address {{ loopback }}
-set interfaces lo0 unit 0 family iso address {{ isis.net }}
+{# Bundle members first: PTX (Junos OS Evolved) uses ether-options, MX uses gigether-options #}
+{% for i in interfaces %}
+{% for m in i.members %}
+set interfaces {{ m }} {{ "ether-options" if platform == "ptx" else "gigether-options" }} 802.3ad {{ i.name }}
+{% endfor %}
+{% endfor %}
 {% for i in interfaces %}
 set interfaces {{ i.name }} description "{{ i.description }}"
-{# The model's MTU is the IP MTU; the Junos interface MTU also counts the 14-byte Ethernet header #}
-set interfaces {{ i.name }} mtu {{ i.mtu + 14 }}
-set interfaces {{ i.name }} unit 0 family inet mtu {{ i.mtu }}
+{% if i.members %}
+set interfaces {{ i.name }} aggregated-ether-options lacp active
+{% endif %}
+{% if i.mtu %}
+set interfaces {{ i.name }} mtu {{ i.mtu }}
+{% endif %}
 set interfaces {{ i.name }} unit 0 family inet address {{ i.ip }}
+{% if i.core %}
 set interfaces {{ i.name }} unit 0 family iso
+set interfaces {{ i.name }} unit 0 family mpls
+{% endif %}
 {% endfor %}
+set interfaces lo0 unit 0 family inet address {{ loopback }}
+set interfaces lo0 unit 0 family iso address {{ isis.net }}

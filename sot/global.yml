@@ -1,9 +1,45 @@
-# Layer 1 of 3: applies to every device unless its role or a device override changes it.
+# Layer 1 of 3: applies to every router unless its role or a device override changes it.
+vendor: junos
+asn: 65000                   # private; iBGP across the whole backbone
 mtu: 9192
-isis_metric: 100
-isis_instance: core
-isis_area: "49.0001"
-services:            # keys into the KV datastore, looked up at build time
+isis_area: "49.0001"         # one Level 2 area; the NET's system id comes from the loopback
+
+link_metrics:                # IS-IS metric by link kind (the kind follows from the ends' sites)
+  site: 10                   # inside a DC or PoP
+  wan: 1000                  # DC to DC
+  uplink: 5000               # DC to PoP: high, so DC-to-DC traffic never transits a PoP
+
+sr:                          # SR-MPLS with TI-LFA; node index = site number x 100 + last loopback octet
+  srgb_start: 800000
+  srgb_range: 4096
+
+bgp:
+  allow: [10.255.0.0/16]     # route reflector clients connect from their loopbacks
+  add_path_send: 6           # reflectors send up to 6 internet paths, so edge routers see near exits
+
+services:                    # keys into the KV datastore, looked up at build time
   ntp: ntp/global
   dns: dns/global
   tacacs: tacacs/global
+
+vrfs:                        # RD <loopback>:<id>, route target target:<asn>:<id>
+  PROD: {id: 100}
+
+# Proposed edge policy. The design leaves transit and peering policy open; this is a safe
+# minimum: drop bogons and over-specific routes, prefer IXP peering over transit, and announce
+# only our own prefixes. RPKI, max-prefix limits and DDoS handling are still to be decided.
+edge_policy:
+  local_preference: {ixp: 200, transit: 100}
+  max_prefix_length: 24
+  public_prefixes: [192.0.2.0/24]      # placeholder (documentation range): replace with ours
+  bogons:
+    - 0.0.0.0/8
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - 172.16.0.0/12
+    - 192.0.0.0/24
+    - 192.168.0.0/16
+    - 198.18.0.0/15
+    - 224.0.0.0/3

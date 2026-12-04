@@ -1,14 +1,133 @@
 # Simulated IPAM export. IPAM is authoritative for addressing:
 # Config Gen reads these values and never allocates.
-loopbacks:
-  bb1: 10.255.0.1/32
-  bb2: 10.255.0.2/32
-  edge1: 10.255.1.1/32
-  edge2: 10.255.1.2/32
-links:                 # keyed by link id from sot/links.yml
-  bb1-bb2: 10.0.0.0/31
-  bb1-edge1: 10.0.1.0/31
-  bb2-edge1: 10.0.1.2/31
-  bb2-edge2: 10.0.1.4/31
-  bb1-edge2: 10.0.1.6/31
-  bb1-edge1-2: 10.0.1.8/31
+
+loopbacks:            # 10.255.<site>.<n>: bb1 .1, bb2 .2, br1 .11, br2 .12, er1 .1, er2 .2
+  dc1-bb1: 10.255.1.1/32
+  dc1-bb2: 10.255.1.2/32
+  dc1-br1: 10.255.1.11/32
+  dc1-br2: 10.255.1.12/32
+  dc2-bb1: 10.255.2.1/32
+  dc2-bb2: 10.255.2.2/32
+  dc2-br1: 10.255.2.11/32
+  dc2-br2: 10.255.2.12/32
+  dc3-bb1: 10.255.3.1/32
+  dc3-bb2: 10.255.3.2/32
+  dc3-br1: 10.255.3.11/32
+  dc3-br2: 10.255.3.12/32
+  dc4-bb1: 10.255.4.1/32
+  dc4-bb2: 10.255.4.2/32
+  dc4-br1: 10.255.4.11/32
+  dc4-br2: 10.255.4.12/32
+  dc5-bb1: 10.255.5.1/32
+  dc5-bb2: 10.255.5.2/32
+  dc5-br1: 10.255.5.11/32
+  dc5-br2: 10.255.5.12/32
+  pop1-er1: 10.255.11.1/32
+  pop1-er2: 10.255.11.2/32
+  pop2-er1: 10.255.12.1/32
+  pop2-er2: 10.255.12.2/32
+  pop3-er1: 10.255.13.1/32
+  pop3-er2: 10.255.13.2/32
+  pop4-er1: 10.255.14.1/32
+  pop4-er2: 10.255.14.2/32
+  pop5-er1: 10.255.15.1/32
+  pop5-er2: 10.255.15.2/32
+
+links:                # keyed by link id from sot/links.yml; the a end takes the even address
+  A1: 10.1.0.0/31
+  A2: 10.1.0.2/31
+  A3: 10.1.0.4/31
+  A4: 10.1.0.6/31
+  A5: 10.1.0.8/31
+  B1: 10.1.0.10/31
+  B2: 10.1.0.12/31
+  B3: 10.1.0.14/31
+  B4: 10.1.0.16/31
+  B5: 10.1.0.18/31
+  U1: 10.2.0.0/31
+  U2: 10.2.0.2/31
+  U3: 10.2.0.4/31
+  U4: 10.2.0.6/31
+  U5: 10.2.0.8/31
+  U6: 10.2.0.10/31
+  U7: 10.2.0.12/31
+  U8: 10.2.0.14/31
+  U9: 10.2.0.16/31
+  U10: 10.2.0.18/31
+  dc1-bb1-bb2: 10.0.1.0/31
+  dc1-bb1-br1: 10.0.1.2/31
+  dc1-bb1-br2: 10.0.1.4/31
+  dc1-bb2-br1: 10.0.1.6/31
+  dc1-bb2-br2: 10.0.1.8/31
+  dc2-bb1-bb2: 10.0.2.0/31
+  dc2-bb1-br1: 10.0.2.2/31
+  dc2-bb1-br2: 10.0.2.4/31
+  dc2-bb2-br1: 10.0.2.6/31
+  dc2-bb2-br2: 10.0.2.8/31
+  dc3-bb1-bb2: 10.0.3.0/31
+  dc3-bb1-br1: 10.0.3.2/31
+  dc3-bb1-br2: 10.0.3.4/31
+  dc3-bb2-br1: 10.0.3.6/31
+  dc3-bb2-br2: 10.0.3.8/31
+  dc4-bb1-bb2: 10.0.4.0/31
+  dc4-bb1-br1: 10.0.4.2/31
+  dc4-bb1-br2: 10.0.4.4/31
+  dc4-bb2-br1: 10.0.4.6/31
+  dc4-bb2-br2: 10.0.4.8/31
+  dc5-bb1-bb2: 10.0.5.0/31
+  dc5-bb1-br1: 10.0.5.2/31
+  dc5-bb1-br2: 10.0.5.4/31
+  dc5-bb2-br1: 10.0.5.6/31
+  dc5-bb2-br2: 10.0.5.8/31
+  pop1-er1-er2: 10.0.11.0/31
+  pop2-er1-er2: 10.0.12.0/31
+  pop3-er1-er2: 10.0.13.0/31
+  pop4-er1-er2: 10.0.14.0/31
+  pop5-er1-er2: 10.0.15.0/31
+
+# Ports to things outside the backbone, keyed <device>:<port>.
+# A /31: we take the lower address and the peer the higher. Otherwise address (ours) and peer.
+# DC fabric: 172.16.<dc>.0/29 split into /31s. Transit /31s are provider-assigned (we take the
+# odd address); IXP LANs are a /27 per PoP with the route server on .1. Transit and IXP
+# addresses are documentation ranges (RFC 5737).
+external:
+  dc1-br1:et-0/1/0: 172.16.1.0/31
+  dc1-br1:et-0/1/1: 172.16.1.2/31
+  dc1-br2:et-0/1/0: 172.16.1.4/31
+  dc1-br2:et-0/1/1: 172.16.1.6/31
+  dc2-br1:et-0/1/0: 172.16.2.0/31
+  dc2-br1:et-0/1/1: 172.16.2.2/31
+  dc2-br2:et-0/1/0: 172.16.2.4/31
+  dc2-br2:et-0/1/1: 172.16.2.6/31
+  dc3-br1:et-0/1/0: 172.16.3.0/31
+  dc3-br1:et-0/1/1: 172.16.3.2/31
+  dc3-br2:et-0/1/0: 172.16.3.4/31
+  dc3-br2:et-0/1/1: 172.16.3.6/31
+  dc4-br1:et-0/1/0: 172.16.4.0/31
+  dc4-br1:et-0/1/1: 172.16.4.2/31
+  dc4-br2:et-0/1/0: 172.16.4.4/31
+  dc4-br2:et-0/1/1: 172.16.4.6/31
+  dc5-br1:et-0/1/0: 172.16.5.0/31
+  dc5-br1:et-0/1/1: 172.16.5.2/31
+  dc5-br2:et-0/1/0: 172.16.5.4/31
+  dc5-br2:et-0/1/1: 172.16.5.6/31
+  pop1-er1:et-0/1/0: {address: 198.51.100.1/31, peer: 198.51.100.0}
+  pop1-er1:et-0/1/1: {address: 203.0.113.11/27, peer: 203.0.113.1}
+  pop1-er2:et-0/1/0: {address: 198.51.100.3/31, peer: 198.51.100.2}
+  pop1-er2:et-0/1/1: {address: 203.0.113.12/27, peer: 203.0.113.1}
+  pop2-er1:et-0/1/0: {address: 198.51.100.5/31, peer: 198.51.100.4}
+  pop2-er1:et-0/1/1: {address: 203.0.113.43/27, peer: 203.0.113.33}
+  pop2-er2:et-0/1/0: {address: 198.51.100.7/31, peer: 198.51.100.6}
+  pop2-er2:et-0/1/1: {address: 203.0.113.44/27, peer: 203.0.113.33}
+  pop3-er1:et-0/1/0: {address: 198.51.100.9/31, peer: 198.51.100.8}
+  pop3-er1:et-0/1/1: {address: 203.0.113.75/27, peer: 203.0.113.65}
+  pop3-er2:et-0/1/0: {address: 198.51.100.11/31, peer: 198.51.100.10}
+  pop3-er2:et-0/1/1: {address: 203.0.113.76/27, peer: 203.0.113.65}
+  pop4-er1:et-0/1/0: {address: 198.51.100.13/31, peer: 198.51.100.12}
+  pop4-er1:et-0/1/1: {address: 203.0.113.107/27, peer: 203.0.113.97}
+  pop4-er2:et-0/1/0: {address: 198.51.100.15/31, peer: 198.51.100.14}
+  pop4-er2:et-0/1/1: {address: 203.0.113.108/27, peer: 203.0.113.97}
+  pop5-er1:et-0/1/0: {address: 198.51.100.17/31, peer: 198.51.100.16}
+  pop5-er1:et-0/1/1: {address: 203.0.113.139/27, peer: 203.0.113.129}
+  pop5-er2:et-0/1/0: {address: 198.51.100.19/31, peer: 198.51.100.18}
+  pop5-er2:et-0/1/1: {address: 203.0.113.140/27, peer: 203.0.113.129}

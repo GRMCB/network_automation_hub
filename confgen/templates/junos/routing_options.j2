@@ -1,0 +1,36 @@
+set routing-options router-id {{ router_id }}
+set routing-options autonomous-system {{ asn }}
+{% if edge_policy %}
+{% for p in edge_policy.public_prefixes %}
+set routing-options static route {{ p }} discard
+{% endfor %}
+{% endif %}
+set policy-options policy-statement ECMP then load-balance per-packet
+set routing-options forwarding-table export ECMP
+{% if next_hop_self %}
+set policy-options policy-statement NHS term EXT from protocol bgp
+set policy-options policy-statement NHS term EXT from route-type external
+set policy-options policy-statement NHS term EXT then next-hop self
+{% endif %}
+{% if edge_policy %}
+{# Proposed edge policy: the design leaves transit and peering policy open. #}
+{% for p in edge_policy.bogons %}
+set policy-options prefix-list BOGONS {{ p }}
+{% endfor %}
+{% for p in edge_policy.public_prefixes %}
+set policy-options prefix-list PUBLIC-PREFIXES {{ p }}
+{% endfor %}
+{% for kind, pref in edge_policy.local_preference.items() %}
+{% set name = kind | upper ~ "-IN" %}
+set policy-options policy-statement {{ name }} term BOGONS from prefix-list-filter BOGONS orlonger
+set policy-options policy-statement {{ name }} term BOGONS then reject
+set policy-options policy-statement {{ name }} term TOO-SPECIFIC from route-filter 0.0.0.0/0 prefix-length-range /{{ edge_policy.max_prefix_length + 1 }}-/32
+set policy-options policy-statement {{ name }} term TOO-SPECIFIC then reject
+set policy-options policy-statement {{ name }} term ACCEPT then local-preference {{ pref }}
+set policy-options policy-statement {{ name }} term ACCEPT then accept
+{% endfor %}
+set policy-options policy-statement EXPORT-PUBLIC term OURS from protocol static
+set policy-options policy-statement EXPORT-PUBLIC term OURS from prefix-list PUBLIC-PREFIXES
+set policy-options policy-statement EXPORT-PUBLIC term OURS then accept
+set policy-options policy-statement EXPORT-PUBLIC term REST then reject
+{% endif %}
