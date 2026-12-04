@@ -54,6 +54,95 @@ confgen-workflows --api http://127.0.0.1:8080 deploy bb1   # fetch the pinned bu
 # set break_on_commit: true in lab/bb1/state.yml to watch postcheck fail and roll back
 ```
 
+## Making a change: adding a link
+
+This walks through adding a second link between bb1 and edge1 (bb1 `Ethernet5` to edge1
+`et-0/0/2`), from a branch to a merged PR. Other changes, such as a device, an override or a
+metric, follow the same steps.
+
+**1. Start from an up-to-date `main` on a new branch**
+
+```sh
+source .venv/bin/activate            # gives you the confgen command
+git switch main && git pull
+git switch -c add-bb1-edge1-link-2
+```
+
+**2. Check the ports and the prefix are free.** No output means free.
+
+```sh
+grep -nE "device: bb1, port: Ethernet5|device: edge1, port: et-0/0/2" sot/links.yml
+grep -n "10.0.1.8/" sim/ipam.yml
+```
+
+**3. Add the link to `sot/links.yml`.** Define it once, with both ends:
+
+```yaml
+- id: bb1-edge1-2
+  a: {device: bb1, port: Ethernet5}
+  b: {device: edge1, port: et-0/0/2}
+```
+
+Leave out `isis_metric` and `mtu` to inherit each device's layered values. Set them on the
+link, or on one end for an asymmetric metric, only when this link should differ.
+
+**4. Allocate its /31 in IPAM.** Here that means adding it under `links:` in `sim/ipam.yml`,
+keyed by the link id. With a real IPAM this is an allocation in IPAM, not an edit in this repo.
+
+```yaml
+  bb1-edge1-2: 10.0.1.8/31
+```
+
+**5. Validate.** Every problem is listed at once: a reused port, an unknown device, a missing
+or wrong-size IPAM prefix, an MTU mismatch between the two ends, a typo in a key.
+
+```sh
+confgen validate                     # ok: 4 devices, 6 links
+```
+
+**6. See what the change does to the configs**
+
+```sh
+confgen diff --base main
+```
+
+Expect bb1 to gain `interface Ethernet5` and edge1 to gain `et-0/0/2`, each with its address,
+MTU and IS-IS settings, and no other device to change. If something else changes, find out why
+before going further.
+
+**7. Regenerate `out/` and run the tests.** `out/` is committed, and a test fails if it doesn't
+match the SoT.
+
+```sh
+confgen build
+pytest -q
+```
+
+**8. Commit and push the branch**
+
+```sh
+git add sot/links.yml sim/ipam.yml out/
+git commit -m "Add a second bb1-edge1 link (bb1 Ethernet5 to edge1 et-0/0/2)"
+git push -u origin add-bb1-edge1-link-2
+```
+
+**9. Open the PR** from the link `git push` prints, or from the repo page on GitHub. The
+[PR workflow](#on-pull-requests) runs `confgen validate` and the tests, and posts the
+per-device config diff as a comment, the same diff as step 6.
+
+**10. After review, merge on GitHub and clean up**
+
+```sh
+git switch main && git pull
+git branch -d add-bb1-edge1-link-2
+```
+
+Merging changes no device. It only changes what Config Gen generates. On an installed service,
+update the SoT under `/var/lib/confgen/sot` and run `confgen build`, or call `POST /build`, to
+publish a new build. Nothing syncs the server from GitHub automatically yet. Devices change only
+when a deploy workflow runs: `confgen-workflows deploy bb1 edge1` shows each device's diff, asks
+for approval, pushes, and runs the postchecks.
+
 ## Reviewing a SoT change
 
 A YAML diff alone doesn't show what a change does to devices. `confgen diff` renders two
