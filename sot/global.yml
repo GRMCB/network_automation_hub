@@ -1,0 +1,9 @@
+# Layer 1 of 3: applies to every device unless its role or a device override changes it.
+mtu: 9192
+isis_metric: 100
+isis_instance: core
+isis_area: "49.0001"
+services:            # keys into the KV datastore, looked up at build time
+  ntp: ntp/global
+  dns: dns/global
+  tacacs: tacacs/global

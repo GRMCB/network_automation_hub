@@ -1,0 +1,3 @@
+# Layer 2 of 3: every edge device.
+# A high metric on edge interfaces keeps backbone-to-backbone traffic from transiting an edge.
+isis_metric: 1000

@@ -1,0 +1,25 @@
+# Layer 3 of 3: devices, with explicit overrides. Every override needs a reason.
+bb1:
+  vendor: eos
+  role: backbone
+  site: lax1
+bb2:
+  vendor: junos
+  role: backbone
+  site: ams1
+  overrides:
+    - reason: "EMEA site: use the regional NTP servers"
+      settings:
+        services: {ntp: ntp/emea}
+edge1:
+  vendor: junos
+  role: edge
+  site: lax1
+edge2:
+  vendor: eos
+  role: edge
+  site: ams1
+  overrides:
+    - reason: "EMEA site: use the regional NTP servers"
+      settings:
+        services: {ntp: ntp/emea}

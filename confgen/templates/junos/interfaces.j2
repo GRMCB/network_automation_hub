@@ -1,0 +1,10 @@
+set interfaces lo0 unit 0 family inet address {{ loopback }}
+set interfaces lo0 unit 0 family iso address {{ isis.net }}
+{% for i in interfaces %}
+set interfaces {{ i.name }} description "{{ i.description }}"
+{# The model's MTU is the IP MTU; the Junos interface MTU also counts the 14-byte Ethernet header #}
+set interfaces {{ i.name }} mtu {{ i.mtu + 14 }}
+set interfaces {{ i.name }} unit 0 family inet mtu {{ i.mtu }}
+set interfaces {{ i.name }} unit 0 family inet address {{ i.ip }}
+set interfaces {{ i.name }} unit 0 family iso
+{% endfor %}

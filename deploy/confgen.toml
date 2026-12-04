@@ -1,0 +1,12 @@
+# /etc/confgen/confgen.toml: read by both `confgen` CLI commands and the confgen service.
+
+[paths]
+sot  = "/var/lib/confgen/sot"           # the YAML SoT; ideally a git clone of your SoT repo
+ipam = "/var/lib/confgen/sim/ipam.yml"  # simulated IPAM
+kv   = "/var/lib/confgen/sim/kv.yml"    # simulated KV datastore
+out  = "/var/lib/confgen/out"           # published builds; served by the API
+
+[api]
+host = "127.0.0.1"   # set "0.0.0.0" to accept remote clients (keep a token set)
+port = 8080
+# The bearer token is read from CONFGEN_API_TOKEN in /etc/confgen/confgen.env, not from here.

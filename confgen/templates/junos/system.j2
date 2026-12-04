@@ -1,0 +1,11 @@
+set system domain-name {{ system.domain }}
+{% for s in system.dns_servers %}
+set system name-server {{ s }}
+{% endfor %}
+{% for s in system.ntp_servers %}
+set system ntp server {{ s }}
+{% endfor %}
+{% for s in system.tacacs_servers %}
+set system tacplus-server {{ s }}
+{% endfor %}
+set system authentication-order [ tacplus password ]

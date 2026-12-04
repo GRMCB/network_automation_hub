@@ -1,0 +1,13 @@
+# Simulated IPAM export. IPAM is authoritative for addressing:
+# Config Gen reads these values and never allocates.
+loopbacks:
+  bb1: 10.255.0.1/32
+  bb2: 10.255.0.2/32
+  edge1: 10.255.1.1/32
+  edge2: 10.255.1.2/32
+links:                 # keyed by link id from sot/links.yml
+  bb1-bb2: 10.0.0.0/31
+  bb1-edge1: 10.0.1.0/31
+  bb2-edge1: 10.0.1.2/31
+  bb2-edge2: 10.0.1.4/31
+  bb1-edge2: 10.0.1.6/31

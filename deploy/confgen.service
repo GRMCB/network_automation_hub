@@ -1,0 +1,29 @@
+[Unit]
+Description=confgen: backbone config generation API
+Documentation=file:///opt/confgen/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=confgen
+Group=confgen
+EnvironmentFile=-/etc/confgen/confgen.env
+ExecStart=/opt/confgen/venv/bin/confgen --config /etc/confgen/confgen.toml serve
+Restart=on-failure
+RestartSec=5
+UMask=0002
+
+# Hardening: the service only writes under /var/lib/confgen.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/confgen
+
+[Install]
+WantedBy=multi-user.target

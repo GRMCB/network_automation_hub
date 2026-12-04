@@ -1,0 +1,6 @@
+router isis {{ isis.instance }}
+   net {{ isis.net }}
+   is-type level-2
+   passive-interface Loopback0
+   address-family ipv4 unicast
+!

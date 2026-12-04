@@ -1,0 +1,6 @@
+set protocols isis level 1 disable
+set protocols isis interface lo0.0 passive
+{% for i in interfaces %}
+set protocols isis interface {{ i.name }}.0 point-to-point
+set protocols isis interface {{ i.name }}.0 level 2 metric {{ i.isis_metric }}
+{% endfor %}

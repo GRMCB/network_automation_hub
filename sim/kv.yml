@@ -1,0 +1,10 @@
+# Simulated KV datastore: shared service values owned by other teams.
+ntp/global:
+  servers: [10.10.0.123, 10.10.1.123]
+ntp/emea:
+  servers: [10.20.0.123, 10.20.1.123]
+dns/global:
+  servers: [10.10.0.53, 10.10.1.53]
+  domain: net.example.com
+tacacs/global:
+  servers: [10.10.0.49, 10.10.1.49]

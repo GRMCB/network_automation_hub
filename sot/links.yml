@@ -1,0 +1,24 @@
+# Each link once, with both ends. Both interface configs are derived from it.
+# Addresses are not here: IPAM owns them, keyed by link id (see sim/ipam.yml).
+# Metric precedence for each end: end isis_metric > link isis_metric > the device's layered isis_metric.
+- id: bb1-bb2
+  a: {device: bb1, port: Ethernet1}
+  b: {device: bb2, port: et-0/0/0}
+  isis_metric: 50                   # transatlantic: costlier than the default backbone metric
+
+- id: bb1-edge1
+  a: {device: bb1, port: Ethernet2}
+  b: {device: edge1, port: et-0/0/0}
+
+- id: bb2-edge1
+  a: {device: bb2, port: et-0/0/1}
+  b: {device: edge1, port: et-0/0/1}
+
+- id: bb2-edge2
+  a: {device: bb2, port: et-0/0/2}
+  b: {device: edge2, port: Ethernet1}
+
+- id: bb1-edge2
+  a: {device: bb1, port: Ethernet3}
+  b: {device: edge2, port: Ethernet2, isis_metric: 2000}   # asymmetric: edge2 prefers bb2 outbound
+  mtu: 1500                         # carrier circuit that can't pass jumbo frames
