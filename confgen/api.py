@@ -27,6 +27,7 @@ from pydantic import ValidationError
 
 from . import __version__
 from .config import Config
+from .errors import describe
 from .generate import BuildError, generate, prepare, publish, read_manifest
 from .loader import LoadError
 from .sources import IPAM, KVStore
@@ -82,7 +83,7 @@ def create_app(cfg: Config) -> FastAPI:
 
     @app.exception_handler(ValidationError)
     def _validation_error(_: Request, e: ValidationError):
-        return JSONResponse(status_code=422, content={"ok": False, "errors": [str(e)]})
+        return JSONResponse(status_code=422, content={"ok": False, "errors": describe(e)})
 
     @app.get("/health")
     def health():

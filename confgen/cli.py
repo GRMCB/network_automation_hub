@@ -4,6 +4,7 @@
     confgen build             render and publish out/<device>.{cfg,yml} and out/manifest.json
     confgen explain bb2       show each resolved setting and the layer that set it
     confgen status            show the current published build
+    confgen diff --base main  show how the configs change between main and your working tree
     confgen serve             run the HTTP API (see confgen/api.py for routes)
 
 Paths and API settings come from confgen.toml (see confgen/config.py); flags override them.
@@ -17,6 +18,7 @@ from pydantic import ValidationError
 
 from . import __version__
 from .config import ConfigError, load
+from .errors import describe
 from .generate import BuildError, generate, prepare, publish, read_manifest
 from .loader import LoadError
 from .sources import IPAM, KVStore
@@ -36,6 +38,19 @@ def _args(argv):
     e = sub.add_parser("explain", help="show where each setting of a device comes from")
     e.add_argument("device")
     sub.add_parser("status", help="show the current published build")
+    d = sub.add_parser("diff", help="show how generated configs change between two SoT versions",
+                       description="Render two versions and diff them per device. Each side is a git ref, "
+                                   "the working tree (default head), or a build folder.")
+    base = d.add_mutually_exclusive_group(required=True)
+    base.add_argument("--base", metavar="REF", help="git ref of the SoT to compare from, e.g. origin/main")
+    base.add_argument("--base-dir", type=Path, metavar="DIR", help="a build folder to compare from")
+    head = d.add_mutually_exclusive_group()
+    head.add_argument("--head", metavar="REF", help="git ref to compare to (default: the working tree)")
+    head.add_argument("--head-dir", type=Path, metavar="DIR", help="a build folder to compare to")
+    d.add_argument("--base-label", help="name for the base in the output")
+    d.add_argument("--head-label", help="name for the head in the output")
+    d.add_argument("--format", choices=("text", "markdown"), default="text")
+    d.add_argument("-o", "--output", type=Path, help="write to a file instead of stdout")
     s = sub.add_parser("serve", help="run the HTTP API")
     s.add_argument("--host", help="listen address (default from config: 127.0.0.1)")
     s.add_argument("--port", type=int, help="listen port (default from config: 8080)")
@@ -57,6 +72,8 @@ def main(argv=None) -> int:
         return _serve(cfg, args.host or cfg.host, args.port or cfg.port)
     if args.cmd == "status":
         return _status(cfg)
+    if args.cmd == "diff":
+        return _diff(cfg, args)
 
     try:
         ipam, kv = IPAM(cfg.ipam), KVStore(cfg.kv)
@@ -71,7 +88,8 @@ def main(argv=None) -> int:
             elif _explain(build, args.device):
                 return 1
     except (LoadError, ValidationError, BuildError) as e:
-        print(f"error: {e}", file=sys.stderr)
+        for line in describe(e):
+            print(f"error: {line}", file=sys.stderr)
         return 1
     except FileNotFoundError as e:
         print(f"error: {e.strerror}: {e.filename}", file=sys.stderr)
@@ -93,6 +111,32 @@ def _explain(build, device: str) -> int:
             value = value[part]
         print(f"{path:<16} {value!s:<16} from {layer}")
     return 0
+
+
+def _diff(cfg, args) -> int:
+    """Exit 0 when both sides build (changed or not), 1 when either side fails to build, 2 on git errors."""
+    from . import diff
+
+    try:
+        ipam, kv = IPAM(cfg.ipam), KVStore(cfg.kv)
+        base = (diff.from_dir(args.base_dir, args.base_label) if args.base_dir
+                else diff.from_ref(args.base, cfg.sot, ipam, kv, args.base_label))
+        head = (diff.from_dir(args.head_dir, args.head_label) if args.head_dir
+                else diff.from_ref(args.head, cfg.sot, ipam, kv, args.head_label) if args.head
+                else diff.from_worktree(cfg.sot, ipam, kv, args.head_label))
+    except diff.GitError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    except FileNotFoundError as e:
+        print(f"error: {e.strerror}: {e.filename}", file=sys.stderr)
+        return 2
+    changes = diff.compare(base, head) if base.ok and head.ok else []
+    text = (diff.format_markdown if args.format == "markdown" else diff.format_text)(base, head, changes)
+    if args.output:
+        args.output.write_text(text)
+    else:
+        print(text, end="")
+    return 0 if base.ok and head.ok else 1
 
 
 def _status(cfg) -> int:

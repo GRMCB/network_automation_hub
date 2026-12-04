@@ -38,6 +38,7 @@ confgen validate           # check SoT, IPAM and KV references; render nothing
 confgen explain edge2      # each resolved setting and the layer that set it
 confgen build              # publish out/<device>.cfg, out/<device>.yml and out/manifest.json
 confgen status             # the current published build
+confgen diff --base main   # how your SoT edits change each device's config
 confgen serve              # the HTTP API on 127.0.0.1:8080 (docs at /docs)
 pytest
 ```
@@ -52,6 +53,38 @@ confgen-workflows deploy bb1          # shows the diff and asks for approval
 confgen-workflows --api http://127.0.0.1:8080 deploy bb1   # fetch the pinned build from the API instead
 # set break_on_commit: true in lab/bb1/state.yml to watch postcheck fail and roll back
 ```
+
+## Reviewing a SoT change
+
+A YAML diff alone doesn't show what a change does to devices. `confgen diff` renders two
+versions and prints the per-device config diff:
+
+```sh
+confgen diff --base origin/main                  # your working tree vs main
+confgen diff --base v1 --head v2                 # two commits or tags
+confgen diff --base origin/main --format markdown
+```
+
+Both sides use the same code and the same IPAM and KV data, so the diff shows only what the SoT
+change does, not a KV edit or a template change made in the meantime. Exit status: 0 when both
+sides build (with or without changes), 1 when either side fails to build, 2 for a bad ref.
+
+### On pull requests
+
+[`.github/workflows/pr.yml`](.github/workflows/pr.yml) runs on every pull request to `main`:
+
+- **checks**: `confgen validate` and `pytest`.
+- **config-diff**: renders `main` and the PR merged into `main`, and posts the per-device diff as
+  a PR comment, updated on each push. The full diff is also in the job summary. If either side
+  fails to build, the comment lists the errors and the check fails.
+
+Each side is rendered with its own code (`confgen build --out`, then `confgen diff --base-dir`),
+so a PR that changes templates shows their effect too. Both sides read the PR's `sim/` data,
+which stands in for the live IPAM and KV systems.
+
+If the SoT moves to its own repo, the same job works there: install a pinned confgen version for
+both sides and run `confgen diff --base origin/main`. Committed `out/` files are then no longer
+needed for review.
 
 ## Running as a service on Linux
 
@@ -180,10 +213,12 @@ confgen/            Config Gen
   modules/          system, interfaces, routing (loopback + IS-IS)
   templates/        eos/ and junos/, one file per section
   generate.py       pipeline: prepare, generate, render, publish (+ manifest)
+  diff.py           confgen diff: per-device config diff between two SoT versions
   config.py         confgen.toml loading
   api.py            HTTP API
   cli.py            confgen command
 workflows/          simulated orchestration: engine, lab devices, deploy, drift, API client
+.github/workflows/  pr.yml: PR checks and the config diff comment
 deploy/             install.sh, uninstall.sh, confgen.service, confgen.toml for /etc
 sot/                the YAML source of truth
 sim/                simulated IPAM and KV data

@@ -1,0 +1,99 @@
+# Runs on every pull request to main:
+#   checks       confgen validate and the test suite
+#   config-diff  renders the generated configs for the base and the PR and posts the
+#                per-device diff as a PR comment (updated on every push), so reviewers see
+#                what the YAML change does to each device.
+name: PR checks and config diff
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write   # to post the diff comment
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e '.[test]'
+      - run: confgen validate
+      - run: pytest -q
+
+  config-diff:
+    runs-on: ubuntu-latest
+    steps:
+      # GitHub checks out a test merge of the PR into main. Its first parent is main as it is
+      # now, so "base vs head" is exactly what merging this PR would change.
+      - name: Check out the PR merged into main
+        uses: actions/checkout@v4
+        with:
+          path: head
+          fetch-depth: 2
+
+      - name: Check out main
+        run: git -C head worktree add --detach ../base HEAD^1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Each side is rendered with its own code, so a template change in the PR shows up too.
+      # Both sides read the PR's IPAM and KV data, which stands in for the live systems:
+      # the diff then shows only what the PR's SoT and code changes do.
+      - name: Render main with main's code
+        continue-on-error: true   # a broken main is reported in the comment
+        run: |
+          python -m venv /tmp/venv-base
+          /tmp/venv-base/bin/pip install -q ./base
+          /tmp/venv-base/bin/confgen --sot base/sot --ipam head/sim/ipam.yml --kv head/sim/kv.yml \
+            --out /tmp/out-base build
+
+      - name: Render the PR and diff
+        id: diff
+        run: |
+          python -m venv /tmp/venv-head
+          /tmp/venv-head/bin/pip install -q ./head
+          set +e
+          /tmp/venv-head/bin/confgen --sot head/sot --ipam head/sim/ipam.yml --kv head/sim/kv.yml \
+            diff --base-dir /tmp/out-base --base-label "main ($(git -C base rev-parse --short HEAD))" \
+            --head-label "PR #${{ github.event.pull_request.number }} ($(git -C head rev-parse --short HEAD^2))" \
+            --format markdown --output /tmp/diff.md
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat /tmp/diff.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post or update the PR comment
+        uses: actions/github-script@v7
+        # Pull requests from forks get a read-only token and can't comment; the diff is still
+        # in the job summary.
+        continue-on-error: true
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('/tmp/diff.md', 'utf8');
+            const marker = '<!-- confgen-diff -->';
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const mine = comments.find(c => c.user.type === 'Bot' && c.body.includes(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+      - name: Fail if either side does not build
+        if: steps.diff.outputs.status != '0'
+        run: |
+          echo "::error::The generated configs could not be built; see the PR comment or job summary."
+          exit 1
