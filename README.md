@@ -210,9 +210,11 @@ sides build (with or without changes), 1 when either side fails to build, 2 for 
   a PR comment, updated on each push. The full diff is also in the job summary. If either side
   fails to build, the comment lists the errors and the check fails.
 
-Each side is rendered with its own code (`confgen build --out`, then `confgen diff --base-dir`),
-so a PR that changes templates shows their effect too. Both sides read the PR's `sim/` data,
-which stands in for the live IPAM and KV systems.
+Each side is rendered with its own code, SoT and `sim/` data, as it is in git (`confgen build
+--out`, then `confgen diff --base-dir`). So the diff shows everything the PR changes: templates,
+the SoT, and the IPAM and KV entries that go with it, such as a new link's prefix. If `main`
+fails to build, the comment includes its errors. With live IPAM and KV systems, both sides would
+read the same live data instead.
 
 If the SoT moves to its own repo, the same job works there: install a pinned confgen version for
 both sides and run `confgen diff --base origin/main`. Committed `out/` files are then no longer

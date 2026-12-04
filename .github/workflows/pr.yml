@@ -48,16 +48,17 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Each side is rendered with its own code, so a template change in the PR shows up too.
-      # Both sides read the PR's IPAM and KV data, which stands in for the live systems:
-      # the diff then shows only what the PR's SoT and code changes do.
+      # Each side is rendered with its own code, SoT and sim/ data, exactly as it is in git, so
+      # the diff shows everything the PR changes: templates, SoT, and the simulated IPAM and KV
+      # entries that go with it (a new link needs its IPAM prefix). With live IPAM and KV systems,
+      # both sides would read the same live data instead.
       - name: Render main with main's code
         continue-on-error: true   # a broken main is reported in the comment
         run: |
           python -m venv /tmp/venv-base
           /tmp/venv-base/bin/pip install -q ./base
-          /tmp/venv-base/bin/confgen --sot base/sot --ipam head/sim/ipam.yml --kv head/sim/kv.yml \
-            --out /tmp/out-base build
+          /tmp/venv-base/bin/confgen --sot base/sot --ipam base/sim/ipam.yml --kv base/sim/kv.yml \
+            --out /tmp/out-base build 2> >(tee /tmp/base-errors.txt >&2)
 
       - name: Render the PR and diff
         id: diff
@@ -69,7 +70,13 @@ jobs:
             diff --base-dir /tmp/out-base --base-label "main ($(git -C base rev-parse --short HEAD))" \
             --head-label "PR #${{ github.event.pull_request.number }} ($(git -C head rev-parse --short HEAD^2))" \
             --format markdown --output /tmp/diff.md
-          echo "status=$?" >> "$GITHUB_OUTPUT"
+          status=$?
+          # If main failed to build, show why instead of only "missing manifest.json".
+          if [ ! -f /tmp/out-base/manifest.json ] && [ -s /tmp/base-errors.txt ]; then
+            printf '\n<details><summary>Why main did not build</summary>\n\n```\n%s\n```\n</details>\n' \
+              "$(head -c 20000 /tmp/base-errors.txt)" >> /tmp/diff.md
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
           cat /tmp/diff.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Post or update the PR comment
