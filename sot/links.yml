@@ -22,3 +22,8 @@
   a: {device: bb1, port: Ethernet3}
   b: {device: edge2, port: Ethernet2, isis_metric: 2000}   # asymmetric: edge2 prefers bb2 outbound
   mtu: 1500                         # carrier circuit that can't pass jumbo frames
+
+- id: bb1-edge1-2
+  a: {device: bb1, port: Ethernet5}
+  b: {device: edge1, port: et-0/0/2}
+  

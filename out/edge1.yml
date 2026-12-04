@@ -28,6 +28,12 @@ interfaces:
   mtu: 9192
   isis_metric: 1000
   link_id: bb2-edge1
+- name: et-0/0/2
+  description: to bb1 Ethernet5
+  ip: 10.0.1.9/31
+  mtu: 9192
+  isis_metric: 1000
+  link_id: bb1-edge1-2
 isis:
   instance: core
   net: 49.0001.0102.5500.1001.00
